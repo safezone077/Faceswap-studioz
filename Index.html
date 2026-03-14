@@ -1,0 +1,86 @@
+// === UNLIMITED LENGTH EXPORT (HOURS SUPPORTED) ===
+window.exportVideo = async function() {
+  if (!isProcessing) {
+    alert('⏯️ Play video first, then click Export!');
+    return;
+  }
+  
+  stopRecording(); // Stop any existing
+  recordedChunks = [];
+  
+  const totalDuration = video.duration * 1000; // Full video length in ms
+  document.getElementById('status').textContent = `🎥 Recording FULL ${totalDuration/1000}s video...`;
+  
+  const stream = canvas.captureStream(25); // 25fps for long videos
+  mediaRecorder = new MediaRecorder(stream, {
+    mimeType: 'video/webm;codecs=vp9,opus' // Best quality/size
+  });
+  
+  mediaRecorder.ondataavailable = (event) => {
+    if (event.data.size > 0) {
+      recordedChunks.push(event.data);
+      updateProgress(event.data.size);
+    }
+  };
+  
+  mediaRecorder.onstop = createDownload;
+  
+  // START RECORDING
+  mediaRecorder.start(250); // Save chunks every 250ms (smoother)
+  
+  // AUTO-STOP at end of video OR manual stop
+  const stopTime = Date.now() + totalDuration;
+  const checkStop = setInterval(() => {
+    const progress = ((Date.now() - startTime) / totalDuration * 100).toFixed(1);
+    document.getElementById('status').textContent = `📹 ${progress}% (${recordedChunks.length} chunks)`;
+    
+    // Stop when video ends
+    if (video.ended || Date.now() > stopTime) {
+      clearInterval(checkStop);
+      mediaRecorder.stop();
+    }
+  }, 1000);
+};
+
+// Progress tracking
+let startTime;
+function updateProgress(chunkSize) {
+  const totalSize = recordedChunks.reduce((sum, chunk) => sum + chunk.size, 0);
+  const mb = (totalSize / (1024*1024)).toFixed(1);
+  document.getElementById('status').textContent = `💾 ${mb}MB recorded`;
+}
+
+// Create optimized download
+function createDownload() {
+  const blob = new Blob(recordedChunks, { 
+    type: 'video/webm' 
+  });
+  
+  // MP4 conversion simulation (WebM = universal compatibility)
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `faceswap_${formatDuration(video.duration)}_FULL.webm`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+  
+  document.getElementById('status').textContent = `✅ FULL VIDEO DOWNLOADED! ${formatBytes(blob.size)}`;
+}
+
+// Helper functions
+function formatDuration(seconds) {
+  const h = Math.floor(seconds / 3600);
+  const m = Math.floor((seconds % 3600) / 60);
+  const s = Math.floor(seconds % 60);
+  return h ? `${h}h${m}m` : `${m}m${s}s`;
+}
+
+function formatBytes(bytes) {
+  if (bytes === 0) return '0 Bytes';
+  const k = 1024;
+  const sizes = ['Bytes', 'KB', 'MB', 'GB'];
+  const i = Math.floor(Math.log(bytes) / Math.log(k));
+  return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+}
